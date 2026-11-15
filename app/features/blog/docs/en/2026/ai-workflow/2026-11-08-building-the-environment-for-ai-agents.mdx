@@ -1,0 +1,263 @@
+---
+title: "Building an Environment Where AI Agents Can Work"
+description: "Notes on the AI stack behind my personal projects—from the line between automation and autonomy to personalization, runtime environments, and operating costs."
+date: "2026-11-08"
+updated: "2026-11-15"
+lang: "en"
+category: "ai-workflow"
+tags: ["ai-workflow", "ai-agent", "architecture", "automation", "cloudflare", "ai-gateway", "personal-projects"]
+status: "published"
+visibility: "public"
+author: "jinu"
+translationKey: "building-the-environment-for-ai-agents-20261108"
+---
+
+## The AI Stack So Far, at a Glance
+
+Here is a summary of the technologies I have used so far and the ones I am currently considering.
+
+| Technology | Primary Role | Value and Potential | Current Status |
+|---|---|---|---|
+| **OpenAI Agents SDK** | Agent execution and control | Tool calling, multi-agent collaboration, complex tasks | In use |
+| **n8n** | Workflow automation | Automating data collection, processing, analysis, and delivery | In use |
+| **Cloudflare Workers** | Serverless backend | AI APIs, data processing, external integrations | In use |
+| **Durable Objects** | State persistence and management | Per-user state, personalized services | Partially implemented in DAMI |
+| **Vector Store** | Semantic search | RAG, retrieving past data, surfacing related context | Partially implemented in MarketMemory/DAMI |
+| **Dynamic Prompt & Model** | Prompt and model management | Per-agent model switching, quality and cost optimization | Built in-house |
+| **Flue Framework** | Agent runtime | Structured output and validation; room to expand to autonomous tasks later | In use in IEUM |
+| **Cloudflare AI Gateway** | AI request and operations management | Cost and token monitoring, spend limits, caching, security policies | Under consideration |
+| **Jev** | Fast structured judgment | News classification, importance scoring, request routing | Under consideration |
+| **OpenAI Agents API** | Managed agent execution | Lower overhead for sessions, recovery, and runtime management | Under consideration |
+| **Hermes Agent** | Persistent autonomous agent | Long-term memory, skill reuse, multi-channel AI assistant | On my radar |
+
+Not all of these technologies are necessary.
+
+The tools I already use are enough to build a fair number of services on their own.  
+New technology is worth bringing in when it solves a limitation in the current setup, or when it enables an experience that was hard to build before.
+
+**What matters is not how many technologies I use, but which responsibility I assign to each one.**
+
+
+# Building an Environment Where AI Agents Can Work
+
+Building and running my own projects has led me to work with quite a few AI-related technologies.
+
+At first, I was mostly focused on calling an AI model and getting the output I wanted.  
+Once I began running actual services, other questions started to matter just as much as model quality:  
+when a job should run, how to recover when something fails midway, where conversation and task state should live, and which judgments should go to which model.
+
+Here I want to take stock of the technologies I have tried so far, and think through what the newer ones I am watching might actually change.
+
+## n8n for Fixed Flows, Agents SDK When the Path Changes
+
+**n8n** has been useful for chaining repetitive work together.  
+It lets me build pipelines that collect data on a schedule, transform it, pass it to AI, and store the result.
+
+For a service like Market Memory, which gathers information and generates content on a regular schedule, this approach still works well.  
+The execution order is clear, and it is relatively easy to trace where something went wrong.
+
+Not every task, however, can be mapped out in advance.  
+Some items need extra research, and others require calling a different tool. The path forward can change depending on the work itself.
+
+This is where the **OpenAI Agents SDK** plays a different role.
+
+By giving an agent a goal and a set of tools, I can build a setup where it picks the tools it needs and keeps moving forward based on the situation. That is different from simply calling an AI model multiple times.
+
+Putting it into a real service was not straightforward, though.  
+I also had to handle the infrastructure around execution: session management, database persistence, and error recovery.  
+While the SDK has since expanded its session and sandbox capabilities, designing how user data and product-specific workflow state are managed is still up to the developer.
+
+That does not mean I need to drop n8n.
+
+**n8n handles defined workflows reliably, while agents take on the parts inside them that require judgment.** Rather than competing, the two tools fill different roles.
+
+## Keeping State and Data While AI Works
+
+Running an AI service also requires infrastructure outside the model.
+
+I have been using **Cloudflare Workers** to build APIs and backend logic in a serverless environment.  
+I like being able to connect and run services without much server management overhead.
+
+Adding **Durable Objects** opens up a slightly different possibility.  
+It lets me maintain state per user or per task and use that state when handling the next request.
+
+This is not just an idea on paper. **In the DAMI project, I partially implemented personalization using Durable Objects.**  
+I have not finished every personalization feature, but I have worked directly with a setup that shapes the experience around per-user state.
+
+I could take a similar direction for a university student AI chatbot as well.  
+Instead of giving every user the exact same generic answers, it could track courses they have shown interest in, ongoing assignments, and previous inquiries, and carry that context into the next conversation.
+
+Of course, storing data does not mean AI automatically remembers or learns.  
+What to keep, when to retrieve it, and how far it is allowed to be used still have to be designed separately.  
+To me, the core of personalization is less about storage capacity and more about **delivering the right context at the right moment**.
+
+A **Vector Store** plays a different role in that process. It helps find information that is semantically related to the current question across past analyses, documents, and content.
+
+For instance, it can surface similar past economic issues in Market Memory or relevant academic policies in a university chatbot.  
+Semantic similarity does not guarantee accuracy, though, so it is still necessary to verify against the source database along with document provenance and revision dates.
+
+## Managing Prompts and Models as Operational Data
+
+One pattern I have found especially worthwhile is **managing per-agent prompts and model settings in a database**.
+
+Even within the same service, data normalization, candidate selection, deep analysis, and final copywriting are very different tasks.  
+There is no reason to use the same model and prompt at every stage.
+
+Keeping those settings out of code makes it easy to swap prompt-and-model combinations and compare quality against cost.  
+When a new model comes out, I can test it on a single step first without rewriting the entire pipeline.
+
+In production, though, I need to keep not only the current settings, but also the exact versions of the prompts and models used for each run. When results shift, I need to be able to trace what caused it.
+
+The Prompt Bank I have in mind is moving beyond a simple prompt repository.  
+It is shaping up as a **management layer for AI execution settings**—connecting model selection, output formats, run results, evaluations, and version history.
+
+## The Flue Used in IEUM Is Not an Autonomous Agent Yet
+
+In **IEUM**, which I am currently building, I run the **Flue Framework** inside a Cloudflare Worker.  
+However, I am not using all of the autonomous agent features Flue offers.
+
+IEUM generates daily and weekly reports from data collected from Slack and GitHub.  
+The app handles data collection and email delivery, while the Flue-powered Worker handles Core data analysis and report generation.
+
+Within that workflow, several agents divide up the work by role:
+
+- **Core generation**: `SignalExtractor` (optional), `CoreInterpreter`, `CoreStructurer`, and `CoreTagger` interpret and structure the data.
+- **Daily report**: `DailyReportWriter` and `DailyReportFinalizer` draft and refine the prose and structure.
+- **Weekly report**: `WeeklyMerge`, `WeeklyWriter`, and `WeeklyTopics` group and summarize key activity.
+
+Still, **the agents do not decide the next task on their own.** The execution order is fixed in code, and AI handles the interpretation and judgment required at each step.
+
+I do not pass AI output straight through either.  
+Code checks for things like nonexistent references or missing fields, and prompts the model to fix them when something is off. Final report formatting, source links, and activity metrics are also handled in code.
+
+I use Flue’s tool calling, structured output, and state management, while prompts and models are managed dynamically from the DB.  
+Features like Skills, Subagents, and Sandboxes are not in use yet.
+
+**For IEUM right now, I decided it is more important to draw a clear line between what the model judges and what code controls, rather than push for maximum autonomy.**
+
+If more tasks come up later that genuinely call for autonomy, I plan to evaluate Flue’s other features step by step.
+
+## How Much Autonomy to Allow
+
+This is something I thought about a lot while building IEUM.
+
+In real operation, the model repeatedly guessed things that were not in the input,  
+fabricated references that did not exist, or left out required sections of a report.  
+Right now, I rely on code to catch those failures and send them back to the model for correction.
+
+That is also why the agent’s tools are effectively limited to submitting its output.  
+Before letting it freely query external data or spawn other agents, it was more important to pin down what a valid result looks like at the current stage.
+
+Of course, this pattern does not fit every service.  
+If a user uploads a paper and asks for related materials to be researched and turned into a comparison report,  
+the direction of search and analysis can change based on intermediate findings.  
+In that kind of workflow, Skills, Subagents, and Sandboxes would play a much larger role.
+
+Based on what I have seen so far, it makes sense to **lock the flow in code when the steps are always the same, and grant autonomy when judgment determines what kind of task—and what target—comes next**.
+
+Still, that is only where my thinking stands today. How much autonomy to give an agent, and how to verify and recover from its decisions, is something I will need to keep testing and refining.
+
+## Four Technologies I Am Watching Next
+
+### Cloudflare AI Gateway — Managing Model Calls and Costs in One Place
+
+I already use Cloudflare Workers and Durable Objects, but I have not applied **Cloudflare AI Gateway** myself yet.
+
+AI Gateway sits between an application and multiple model providers, proxying requests while managing usage, costs, and security policies in one place.
+
+The features I am most interested in are:
+
+- **Unified monitoring**: tracking request counts, token usage, costs, and errors per model in one place
+- **Cost control**: spend limits per user or model, along with response caching to optimize cost
+- **Security management**: checking for inappropriate content and sensitive data with Guardrails and DLP
+- **Flexible integration**: adopting it by updating supported API URLs, with direct provider billing or Cloudflare unified billing
+
+Caching and security policies still have to be tuned to each service, and I would need to verify SDK compatibility and data-handling behavior in practice.
+
+**Combined with the per-agent dynamic prompt and model management I already use, it looks like a natural fit.**
+
+The DB manages which model each agent uses, while AI Gateway observes and controls actual call volume and cost.
+
+I am interested because it could take things beyond deciding how models are used, into **managing cost and operational efficiency across the entire AI service**.
+
+### Jev — Does Every Judgment Need a Generative Model?
+
+Another technology I have been watching lately is **Jev** from TypeSafe AI.
+
+Rather than general conversation or long-form writing, Jev is a System One model focused on returning fast, structured judgments for a given state—  
+tasks like classification, selection, scoring, and probability estimation.
+
+For example, it could help evaluate market relevance, importance, and whether deeper analysis is needed for news collected in Market Memory.  
+In stages that repeat many small decisions, it could offer clear gains in speed and cost.
+
+I have not validated it in my own services yet, though. Consistent output formatting and accurate judgment are two different things.  
+Especially in Market Memory, filtering out an important news item by mistake can be costly, so I need to verify the miss rate before chasing lower cost.
+
+Rather than seeing Jev as a replacement for generative models altogether, I think it is worth testing a setup where **Jev handles quick judgments, and generative models handle deeper analysis and writing**.
+
+### OpenAI Agents API — Can Managed Infrastructure Take Over What I Built Myself?
+
+Another area I am watching is the **OpenAI Agents API**.
+
+The appeal is offloading some of the execution infrastructure I had to build around the Agents SDK to OpenAI’s managed Codex harness.  
+Session persistence, context management, and task recovery are provided in a managed environment.
+
+If that reduces infrastructure work, developers can spend more time on service-specific tools, data, and user experience.
+
+Managed services do come with trade-offs around control and data-handling policies.  
+As of November 2026, the Agents API is in beta, and there are constraints around data storage regions and retention policies.  
+Especially for a service handling university student data, technical convenience alone cannot be the deciding factor.
+
+For now, I want to rebuild the same workflow I have with the existing SDK and see where the development and operational overhead actually shrinks.
+
+### Hermes Agent — If the Relationship with AI Lasts Longer
+
+I am also keeping an eye on **Hermes Agent**.
+
+Hermes is an agent system built around persistent memory, skill reuse, and connections across messaging channels.  
+It shifts the picture from a user kicking off a new task every time to an AI that carries prior context forward and works alongside you.
+
+I have no plans to put it at the core of the services I am building right now.  
+Still, if DAMI or future personalized services expand beyond the web into messengers, voice, and other devices, it is an approach worth keeping in mind.
+
+## I Do Not Plan to Adopt Every New Technology
+
+Listing tools out like this makes it tempting to use all of them. In a real service, though, the more technologies you add, the more moving parts you have to operate.
+
+My current thinking is fairly straightforward:
+
+- For repetitive, well-defined work, use n8n and standard backend logic.
+- For frequent but narrow judgments, look at a model like Jev.
+- In IEUM’s fixed-stage report pipeline, manage Flue agent execution order and output validation in code.
+- For complex tasks where the model needs to decide the next step, evaluate Agents SDK or Flue’s autonomous features further.
+- Building on the personalization partially implemented in DAMI, combine Durable Objects, DB, and Vector Store as needed for per-user state and past context.
+- When managing model usage and cost across services becomes a bigger priority, consider Cloudflare AI Gateway.
+- When long-running execution and ongoing interaction become necessary, revisit the value of Agents API or Hermes.
+
+That is where my thinking stands today, though it will likely shift as I experiment with new tools and the projects evolve.
+
+For now, I want to start with small experiments—testing Jev on actual news classification against my current setup, and implementing the same task with Agents API to see the operational differences.
+
+AI Gateway is also worth trying on a slice of model calls in existing services first, to see how useful the monitoring and cost controls actually are in practice.
+
+In the past, my main question was how well AI could write code. That progress is still striking, but what I find myself thinking about more often while running services has shifted a little:
+
+**Beyond what to ask AI to do—how to build a structure where AI can actually do the work properly.**
+
+And now I also think about whether that structure holds up reliably, how much it costs, and how much autonomy to allow.
+
+There is no finished answer yet. I am simply leaving what I have learned firsthand—and what I want to test next—as a record from November 2026.
+
+---
+
+*Official docs referenced:*
+
+- [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/)
+- [OpenAI Agents API](https://developers.openai.com/api/docs/guides/agents-api/overview)
+- [Flue Framework](https://flueframework.com/docs/guide/building-agents/)
+- [Hermes Agent](https://hermes-agent.nousresearch.com/docs)
+- [TypeSafe Jev](https://docs.typesafe.ai/introduction)
+- [Cloudflare AI Gateway](https://developers.cloudflare.com/ai-gateway/)
+- [AI Gateway — Spend Limits](https://developers.cloudflare.com/ai-gateway/features/spend-limits/)
+- [AI Gateway — Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/)
+- [AI Gateway — Guardrails & DLP](https://developers.cloudflare.com/ai-gateway/features/)
