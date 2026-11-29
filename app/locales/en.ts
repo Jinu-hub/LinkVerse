@@ -180,6 +180,9 @@ const en: Translation = {
       sortLatest: "Latest",
       sortOldest: "Oldest",
       metaLine: "{{author}} · {{date}}",
+      privateLabel: "Private",
+      privateTitle: "Private post",
+      privateDescription: "This post is only visible to its author.",
       engagement: {
         sectionAriaLabel: "Likes and comments for this post",
         likeCount: "{{count}} likes",

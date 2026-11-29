@@ -161,6 +161,9 @@ export type Translation = {
       sortLatest: string;
       sortOldest: string;
       metaLine: string;
+      privateLabel: string;
+      privateTitle: string;
+      privateDescription: string;
       engagement: {
         sectionAriaLabel: string;
         likeCount: string;

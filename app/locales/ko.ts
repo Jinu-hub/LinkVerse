@@ -180,6 +180,9 @@ const ko: Translation = {
       sortLatest: "최신순",
       sortOldest: "오래된순",
       metaLine: "{{author}} · {{date}}",
+      privateLabel: "비공개",
+      privateTitle: "비공개 글",
+      privateDescription: "작성자만 볼 수 있는 글입니다.",
       engagement: {
         sectionAriaLabel: "이 글의 좋아요와 댓글",
         likeCount: "좋아요 {{count}}",

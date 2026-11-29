@@ -31,6 +31,8 @@ export interface BlogEntry {
   tags: string[];
   /** MDX frontmatter series; empty if omitted */
   series: string;
+  /** MDX frontmatter visibility ("public" | "private"); "public" if omitted */
+  visibility: string;
   draft: boolean;
   filePath: string;
   fileDate: string;
@@ -58,12 +60,14 @@ export interface BlogListOptions {
   month?: string | null;
   sort?: "latest" | "oldest";
   includeDraft?: boolean;
+  includePrivate?: boolean;
 }
 
 export interface BlogBySlugOptions {
   lang: string;
   slug: string;
   includeDraft?: boolean;
+  includePrivate?: boolean;
 }
 
 interface BlogIndex {
@@ -246,6 +250,7 @@ function createEntryFromFile(
     author,
     tags: parseStringArray(frontmatter.tags),
     series: parseString(frontmatter.series),
+    visibility: parseString(frontmatter.visibility, "public").toLowerCase(),
     draft,
     filePath,
     fileDate,
@@ -351,6 +356,7 @@ export async function getBlogList({
   month,
   sort = "latest",
   includeDraft = false,
+  includePrivate = false,
 }: BlogListOptions): Promise<BlogEntry[]> {
   const { entries } = await getBlogIndex();
   const normalizedLang = isSupportedLang(lang) ? lang : i18n.fallbackLng;
@@ -365,6 +371,7 @@ export async function getBlogList({
   const filtered = entries.filter((entry) => {
     if (entry.lang !== normalizedLang) return false;
     if (!includeDraft && entry.draft) return false;
+    if (!includePrivate && entry.visibility === "private") return false;
     if (normalizedCategory && entry.category.toLowerCase() !== normalizedCategory) {
       return false;
     }
@@ -394,6 +401,7 @@ export async function getBlogBySlug({
   lang,
   slug,
   includeDraft = false,
+  includePrivate = false,
 }: BlogBySlugOptions): Promise<BlogEntry | null> {
   const { entries } = await getBlogIndex();
   const normalizedLang = isSupportedLang(lang) ? lang : i18n.fallbackLng;
@@ -403,7 +411,14 @@ export async function getBlogBySlug({
 
   if (!matched) return null;
   if (!includeDraft && matched.draft) return null;
+  if (!includePrivate && matched.visibility === "private") return null;
   return matched;
+}
+
+/** The blog owner is the account whose email matches ADMIN_EMAIL. */
+export function isBlogOwnerEmail(email: string | null | undefined): boolean {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  return Boolean(adminEmail && email?.trim().toLowerCase() === adminEmail);
 }
 
 export function getBlogCategories(entries: BlogEntry[]): string[] {

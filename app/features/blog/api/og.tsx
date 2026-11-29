@@ -110,6 +110,13 @@ export async function loader({ request }: Route.LoaderArgs) {
       },
     );
   } catch (error) {
+    // Rethrow router responses (e.g. the 404 above) untouched
+    if (
+      error instanceof Response ||
+      (typeof error === "object" && error !== null && "init" in error)
+    ) {
+      throw error;
+    }
     // Handle file not found errors with a 404 response
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       throw data(null, { status: 404 });

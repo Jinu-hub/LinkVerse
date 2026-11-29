@@ -50,6 +50,7 @@ import BlogPostEngagement from "~/features/blog/components/blog-post-engagement"
 import {
   getBlogBySlug,
   getPostKey,
+  isBlogOwnerEmail,
 } from "~/features/blog/lib/blog-index.server";
 import type { BlogEngagementComment } from "~/features/blog/lib/serialize-engagement-comments";
 
@@ -142,9 +143,24 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     }
 
     const locale = await i18next.getLocale(request);
+
+    // Private posts are only visible to the blog owner (ADMIN_EMAIL account).
+    let isOwner = false;
+    try {
+      const makeServerClientMod = await import("~/core/lib/supa-client.server");
+      const [client] = makeServerClientMod.default(request);
+      const {
+        data: { user },
+      } = await client.auth.getUser();
+      isOwner = isBlogOwnerEmail(user?.email);
+    } catch {
+      // Treat auth lookup failures as a guest.
+    }
+
     const entry = await getBlogBySlug({
       lang: locale,
       slug,
+      includePrivate: isOwner,
     });
 
     if (!entry) {
@@ -210,6 +226,13 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       isAuthenticated,
     };
   } catch (error) {
+    // Rethrow router responses (e.g. the 404 above) untouched
+    if (
+      error instanceof Response ||
+      (typeof error === "object" && error !== null && "init" in error)
+    ) {
+      throw error;
+    }
     // Handle file not found errors with a 404 response
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       throw data(null, { status: 404 });

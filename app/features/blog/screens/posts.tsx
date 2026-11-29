@@ -15,9 +15,11 @@ import type { Route } from "./+types/posts";
 
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
+import { Lock } from "lucide-react";
 
 import { Badge } from "~/core/components/ui/badge";
 import i18next from "~/core/lib/i18next.server";
+import makeServerClient from "~/core/lib/supa-client.server";
 import { BlogPostsFilters } from "~/features/blog/components/blog-posts-filters";
 import {
   getBlogCategories,
@@ -25,6 +27,7 @@ import {
   getBlogMonths,
   getBlogSeries,
   getBlogYears,
+  isBlogOwnerEmail,
 } from "~/features/blog/lib/blog-index.server";
 import { toBlogLocaleDateString } from "~/features/blog/lib/blog-date-locale";
 
@@ -76,6 +79,12 @@ export async function loader({ request }: Route.LoaderArgs) {
   const sortParam = url.searchParams.get("sort");
   const sort = sortParam === "oldest" ? "oldest" : "latest";
 
+  const [client] = makeServerClient(request);
+  const {
+    data: { user },
+  } = await client.auth.getUser();
+  const isOwner = isBlogOwnerEmail(user?.email);
+
   const entries = await getBlogList({
     lang: locale,
     category,
@@ -84,9 +93,43 @@ export async function loader({ request }: Route.LoaderArgs) {
     year,
     month,
     sort,
+    includePrivate: true,
   });
 
-  const allEntriesInLang = await getBlogList({ lang: locale });
+  // Non-owners only get a locked placeholder for private posts: no title,
+  // description, image, body, or real slug reaches the browser.
+  const searching = Boolean(q?.trim());
+  const cards = entries.flatMap((entry, index) => {
+    const locked = entry.visibility === "private" && !isOwner;
+    if (locked && searching) return [];
+    return [
+      locked
+        ? {
+            ...entry,
+            slug: `private-${index}`,
+            title: "",
+            description: "",
+            author: "",
+            date: "",
+            category: "",
+            tags: [],
+            series: "",
+            image: undefined,
+            bodyText: "",
+            filePath: "",
+            fileSlug: "",
+            fileDate: "",
+            translationKey: "",
+            locked,
+          }
+        : { ...entry, locked },
+    ];
+  });
+
+  const allEntriesInLang = await getBlogList({
+    lang: locale,
+    includePrivate: isOwner,
+  });
   const categories = getBlogCategories(allEntriesInLang);
   const seriesList = getBlogSeries(allEntriesInLang);
   const years = getBlogYears(allEntriesInLang);
@@ -100,7 +143,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   );
 
   return {
-    frontmatters: entries,
+    frontmatters: cards,
     categories: sortedCategories,
     seriesList,
     years,
@@ -180,7 +223,33 @@ export default function Posts({
 
         {/* 1열: 모바일 · md~: 태블릿/데스크톱 3열 · xl+: 4열 */}
         <div className="grid w-full grid-cols-1 gap-10 sm:gap-8 md:grid-cols-3 md:gap-6 xl:grid-cols-4 xl:gap-6">
-        {frontmatters.map((frontmatter) => (
+        {frontmatters.map((frontmatter) =>
+          frontmatter.locked ? (
+            <div key={frontmatter.slug} className="flex flex-col gap-3 md:gap-4">
+              <div className="from-muted/70 via-muted/30 relative flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-dashed bg-gradient-to-br to-transparent px-6 text-center">
+                <div
+                  aria-hidden
+                  className="absolute inset-0 opacity-[0.35] [background-image:radial-gradient(circle_at_1px_1px,var(--color-muted-foreground)_1px,transparent_0)] [background-size:22px_22px]"
+                />
+                <Badge
+                  variant="secondary"
+                  className="absolute top-3 left-3 inline-flex items-center gap-1.5"
+                >
+                  <Lock className="size-3.5" aria-hidden />
+                  {t("blog.posts.privateLabel")}
+                </Badge>
+                <span className="bg-background/70 relative flex size-14 items-center justify-center rounded-full border shadow-sm">
+                  <Lock className="text-muted-foreground size-6" aria-hidden />
+                </span>
+                <span className="relative text-base font-semibold md:text-lg">
+                  {t("blog.posts.privateTitle")}
+                </span>
+                <span className="text-muted-foreground relative text-sm text-pretty">
+                  {t("blog.posts.privateDescription")}
+                </span>
+              </div>
+            </div>
+          ) : (
           <Link
             to={`/blog/${frontmatter.slug}`}
             key={frontmatter.slug}
@@ -201,6 +270,12 @@ export default function Posts({
               {frontmatter.series ? (
                 <Badge variant="outline" className="text-sm">
                   {frontmatter.series}
+                </Badge>
+              ) : null}
+              {frontmatter.visibility === "private" ? (
+                <Badge variant="outline" className="text-sm">
+                  <Lock className="size-3.5" aria-hidden />
+                  {t("blog.posts.privateLabel")}
                 </Badge>
               ) : null}
             </div>
@@ -226,7 +301,8 @@ export default function Posts({
               </span>
             </div>
           </Link>
-        ))}
+          )
+        )}
         </div>
       </div>
     </div>

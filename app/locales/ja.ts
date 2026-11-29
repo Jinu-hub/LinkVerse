@@ -181,6 +181,9 @@ const ja: Translation = {
       sortLatest: "新しい順",
       sortOldest: "古い順",
       metaLine: "{{author}} · {{date}}",
+      privateLabel: "非公開",
+      privateTitle: "非公開の記事",
+      privateDescription: "筆者だけが閲覧できる記事です。",
       engagement: {
         sectionAriaLabel: "この記事へのいいねとコメント",
         likeCount: "いいね {{count}}",
